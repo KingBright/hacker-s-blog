@@ -1,0 +1,496 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getFirestore, collection, addDoc, onSnapshot, 
+  deleteDoc, doc, query, orderBy, serverTimestamp 
+} from 'firebase/firestore';
+import { 
+  getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken 
+} from 'firebase/auth';
+import { 
+  Cpu, Zap, Wind, Waves, Flame, 
+  Wine, Coffee, BookOpen, 
+  Sparkles, CircuitBoard, Lightbulb, 
+  Lock, Plus, Trash2, X, Save, 
+  Layers, Globe, Aperture, ArrowRight, Maximize2
+} from 'lucide-react';
+
+// --- 1. Firebase Configuration & Init ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// --- 2. Mock Data for Evaluation (Extended Version) ---
+// 模拟数据已更新为长文本，以测试真实阅读体验和布局效果。
+const DEMO_POSTS = [
+  { 
+    id: 'demo1', 
+    title: 'The Art of Clean Architecture', 
+    content: `Refactoring a legacy codebase is like excavating a city. You find layers of history, forgotten decisions, and the occasional structural gem that still holds everything together. 
+
+Yesterday, I spent four hours disentangling a massive dependency knot in the user authentication module. It's fascinating how software entropy works—small, convenient shortcuts taken three years ago eventually calcify into architectural concrete. The goal isn't just to make it work; it's to make it speak.
+
+We applied the Dependency Inversion Principle, introducing a clean interface layer between the business logic and the database implementation. Suddenly, the core logic became testable. It was like watching a murky pond clear up after the mud settles. 
+
+Code is poetry written for machines, but read by humans. If it doesn't convey intent, it's just noise.`, 
+    category: 'coder', 
+    createdAt: { seconds: 1715421200 } 
+  },
+  { 
+    id: 'demo2', 
+    title: 'Neon Nights: Cyberpunk 2077 Review', 
+    content: `Walking through Night City isn't just gameplay; it's a visual manifesto. The lighting engine creates a palpable atmosphere of decay and high-tech glamour that mirrors the narrative perfectly. 
+
+I parked my Yaiba Kusanagi on the edge of Jig-Jig Street just to watch the neon reflections dance on the wet pavement. CD Project Red didn't just build a map; they built a mood. The verticality of the city makes you feel insignificant, a tiny cog in a chromium machine.
+
+But beyond the ray-tracing and the aesthetic, it's the storytelling that hooks you. The relationship with Johnny Silverhand is a masterclass in character development—abrasive, complex, and ultimately human. 
+
+It’s flawed, yes. Glitchy at times. But it’s a beautiful, ambitious mess that I can't stop exploring.`, 
+    category: 'gamer', 
+    createdAt: { seconds: 1715334800 } 
+  },
+  { 
+    id: 'demo3', 
+    title: 'Morning 10K: Chasing the Sunrise', 
+    content: `There is a specific moment at kilometer 7 where the endorphins kick in. The legs stop hurting, the breath synchronizes with the beat, and for a few minutes, you are purely kinetic energy.
+
+Started at 5:30 AM today. The air was crisp, hovering around 12 degrees—perfect conditions. The first 3k is always a lie; your body protests, your mind bargains for a shorter route. But you push through. By 5k, you find the rhythm.
+
+I focused on cadence today, aiming for 180 spm. It turns running from a series of impacts into a fluid motion. The city was waking up around me—garbage trucks, early commuters, the smell of fresh bread from the bakery on 4th street.
+
+Running isn't about the destination. It's about the meditation of movement.`, 
+    category: 'runner', 
+    createdAt: { seconds: 1715248400 } 
+  },
+  { 
+    id: 'demo4', 
+    title: 'Espresso: The Daily Alchemy', 
+    content: `18 grams in, 36 grams out. 27 seconds. The perfect shot is a balancing act between variables. It's chemistry you can drink.
+
+Dialing in the new Ethiopian beans this morning was a challenge. The first shot ran too fast—sour, thin, channeling everywhere. Adjusted the grinder two steps finer. The second shot choked the machine.
+
+Third time's the charm. The extraction started slow, forming a dark, syrupy mouse tail that tiger-striped into the cup. The aroma filled the kitchen: jasmine, bergamot, and blueberry. 
+
+That first sip is the most honest moment of the day. If you messed up the process, the cup tells you immediately. No hiding places in an espresso cup.`, 
+    category: 'coffee', 
+    createdAt: { seconds: 1715162000 } 
+  },
+  { 
+    id: 'demo5', 
+    title: 'Vinyl Rituals: Dark Side of the Moon', 
+    content: `Dropping the needle on this record changes the room's pressure. It's not just audio; it's a spatial experience. 
+
+I cleaned the surface with an anti-static brush, watching the dust motes dance in the sunlight. The crackle as the stylus hits the groove is the best intro to any song. When the heartbeat of "Speak to Me" fades in, you aren't listening to music; you are entering a space.
+
+The analog warmth softens the edges of the synthesizers, giving them a physical presence that digital streams often lack. It demands attention. You can't skip tracks. You commit to the journey Side A takes you on.
+
+It’s a reminder that convenience often kills engagement. Sometimes, the ritual is as important as the result.`, 
+    category: 'music', 
+    createdAt: { seconds: 1715075600 } 
+  },
+  { 
+    id: 'demo6', 
+    title: 'Burgundy 2018: A Study in Time', 
+    content: `Notes of earth, cherry, and subtle oak. Decanting this bottle revealed layers that were previously hidden behind tannins.
+
+The color is a pale ruby, deceptive in its lightness. On the nose, it hits you with wet forest floor (sous-bois) and fresh strawberries. It needs time to breathe. After thirty minutes in the decanter, the structure opens up.
+
+Pinot Noir is the most intellectual of grapes. It doesn't shout like a Cabernet; it whispers. You have to listen. This 2018 vintage balances the heat of the summer with a surprising acidity that cuts through the richness of the dinner.
+
+Wine is simply a time capsule. You are tasting the weather, the soil, and the decisions made by a farmer six years ago in France.`, 
+    category: 'wine', 
+    createdAt: { seconds: 1714989200 } 
+  },
+  { 
+    id: 'demo7', 
+    title: 'Meditations on Stoicism', 
+    content: `Reading Marcus Aurelius at 2 AM hits differently. The control of perception is the ultimate power.
+
+"You have power over your mind - not outside events. Realize this, and you will find strength." It's a simple sentence, but applying it is the work of a lifetime. We spend so much energy trying to bend the world to our will, getting frustrated when traffic jams happen or servers crash.
+
+Stoicism isn't about suppressing emotion; it's about proper categorization. Is this within my control? No? Then let it go.
+
+In a world of constant notification and manufactured urgency, these ancient words feel more relevant than ever. They are an anchor in the storm.`, 
+    category: 'reading', 
+    createdAt: { seconds: 1714902800 } 
+  },
+  { 
+    id: 'demo8', 
+    title: 'Raspberry Pi Cluster Project', 
+    content: `Why build a cluster? Because we can. Orchestrating Kubernetes on 4 nodes sitting on my desk is the ultimate geek flex.
+
+I spent the weekend 3D printing a custom rack for the Pis. Cooling was the main issue—the Pi 4 runs hot under load. Added a 5V fan array powered by the GPIO pins, programmed to spin up only when the CPU temp hits 60°C.
+
+Deploying k3s was surprisingly smooth. Watching the pods distribute across the nodes via the dashboard is mesmerizing. It's a miniature data center. 
+
+Is it practical? Probably not. A single cloud instance is cheaper and faster. But building it teaches you about networking, distributed storage, and the sheer joy of blinking LEDs.`, 
+    category: 'geek', 
+    createdAt: { seconds: 1714816400 } 
+  },
+];
+
+// --- 3. Style System ---
+const CATEGORIES = {
+  coder: { id: 'coder', label: 'Syntax', icon: Cpu, color: 'text-emerald-400', bg: 'bg-emerald-950/30', border: 'border-emerald-500/20', gradient: 'from-emerald-500/20 to-teal-900/0' },
+  geek: { id: 'geek', label: 'Matrix', icon: CircuitBoard, color: 'text-lime-400', bg: 'bg-lime-950/30', border: 'border-lime-500/20', gradient: 'from-lime-500/20 to-green-900/0' },
+  runner: { id: 'runner', label: 'Kinetic', icon: Wind, color: 'text-cyan-400', bg: 'bg-cyan-950/30', border: 'border-cyan-500/20', gradient: 'from-cyan-500/20 to-blue-900/0' },
+  baller: { id: 'baller', label: 'Impact', icon: Flame, color: 'text-orange-500', bg: 'bg-orange-950/30', border: 'border-orange-500/20', gradient: 'from-orange-500/20 to-red-900/0' },
+  gamer: { id: 'gamer', label: 'Neon', icon: Zap, color: 'text-fuchsia-400', bg: 'bg-fuchsia-950/30', border: 'border-fuchsia-500/20', gradient: 'from-fuchsia-500/20 to-purple-900/0' },
+  anime: { id: 'anime', label: 'Ether', icon: Sparkles, color: 'text-pink-300', bg: 'bg-pink-950/30', border: 'border-pink-500/20', gradient: 'from-pink-500/20 to-rose-900/0' },
+  music: { id: 'music', label: 'Resonance', icon: Waves, color: 'text-rose-400', bg: 'bg-rose-950/30', border: 'border-rose-500/20', gradient: 'from-rose-500/20 to-red-900/0' },
+  reading: { id: 'reading', label: 'Gnosis', icon: BookOpen, color: 'text-indigo-300', bg: 'bg-indigo-950/30', border: 'border-indigo-500/20', gradient: 'from-indigo-500/20 to-violet-900/0' },
+  thinking: { id: 'thinking', label: 'Insight', icon: Lightbulb, color: 'text-slate-200', bg: 'bg-slate-800/30', border: 'border-slate-500/20', gradient: 'from-slate-500/20 to-gray-900/0' },
+  wine: { id: 'wine', label: 'Vintage', icon: Wine, color: 'text-red-400', bg: 'bg-red-950/30', border: 'border-red-500/20', gradient: 'from-red-600/20 to-red-900/0' },
+  coffee: { id: 'coffee', label: 'Elixir', icon: Coffee, color: 'text-amber-300', bg: 'bg-amber-950/30', border: 'border-amber-500/20', gradient: 'from-amber-500/20 to-yellow-900/0' },
+};
+
+// --- 4. Main Component ---
+export default function PolymathBlog() {
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(null);
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [selectedPost, setSelectedPost] = useState(null); // Detail view state
+  
+  // Admin & Editor State
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [masterKeyInput, setMasterKeyInput] = useState('');
+  const [showEditor, setShowEditor] = useState(false);
+  const [newPost, setNewPost] = useState({ title: '', content: '', category: 'coder' });
+
+  // --- Auth & Data ---
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (e) { console.error(e); }
+    };
+    initAuth();
+    return onAuthStateChanged(auth, setUser);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'polymath_posts'), orderBy('createdAt', 'desc'));
+    return onSnapshot(q, (snapshot) => {
+      const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setPosts(fetched);
+      setLoading(false);
+    });
+  }, [user]);
+
+  // Combine Real + Demo Data for Visualization
+  const displayPosts = useMemo(() => {
+    if (loading) return [];
+    const allPosts = posts.length > 0 ? posts : DEMO_POSTS;
+    if (activeFilter === 'all') return allPosts;
+    return allPosts.filter(p => p.category === activeFilter);
+  }, [posts, loading, activeFilter]);
+
+  // --- Ambient Background Logic ---
+  const activeColorClass = useMemo(() => {
+    if (activeFilter === 'all') return 'bg-white/5';
+    const cat = CATEGORIES[activeFilter];
+    return cat ? cat.color.replace('text-', 'bg-').replace('400', '500').replace('300', '500') : 'bg-white/5';
+  }, [activeFilter]);
+
+  // --- Handlers ---
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (masterKeyInput === 'admin') setIsAdmin(true) && setShowLogin(false);
+  };
+  
+  const handleAddPost = async () => {
+    if (!newPost.title) return;
+    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'polymath_posts'), {
+      ...newPost, createdAt: serverTimestamp(), authorId: user.uid
+    });
+    setShowEditor(false);
+    setNewPost({ title: '', content: '', category: 'coder' });
+  };
+
+  const handleDelete = async (id) => {
+    if(confirm('Delete?')) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'polymath_posts', id));
+  };
+
+  // --- Render ---
+  return (
+    <div className="min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-white/20 relative overflow-x-hidden">
+      
+      {/* 1. Dynamic Ambient Background - Reacts to Filter */}
+      <div className="fixed inset-0 z-0 pointer-events-none transition-all duration-1000">
+        <div className={`absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full blur-[150px] opacity-10 transition-colors duration-1000 ${activeColorClass}`} />
+        <div className={`absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[150px] opacity-10 delay-100 transition-colors duration-1000 ${activeColorClass}`} />
+        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 brightness-100 contrast-150 mix-blend-overlay"></div>
+      </div>
+
+      {/* 2. Asymmetrical Navbar */}
+      <nav className="fixed top-0 w-full z-40 backdrop-blur-xl border-b border-white/5 bg-black/40">
+        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+          <div 
+            className="flex items-center space-x-3 cursor-pointer" 
+            onClick={() => setActiveFilter('all')}
+          >
+            <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center">
+              <Aperture className="w-5 h-5 text-zinc-200" />
+            </div>
+            <div className="hidden md:block">
+              <div className="text-sm font-bold tracking-[0.2em] uppercase">Polymath</div>
+              <div className="text-[10px] text-zinc-500 tracking-wider">Fusion Log</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-6">
+            {/* Horizontal Scrollable Filter for quick access */}
+            <div className="hidden lg:flex items-center gap-2 overflow-x-auto no-scrollbar max-w-lg mask-linear-fade">
+              {Object.values(CATEGORIES).map(cat => (
+                <button
+                  key={cat.id}
+                  onClick={() => setActiveFilter(cat.id)}
+                  className={`w-2 h-2 rounded-full transition-all duration-300 hover:scale-150 ${activeFilter === cat.id ? cat.color.replace('text-', 'bg-') : 'bg-zinc-800'}`}
+                  title={cat.label}
+                />
+              ))}
+            </div>
+
+            {isAdmin ? (
+              <button onClick={() => setShowEditor(true)} className="p-2 hover:bg-white/10 rounded-full transition-colors"><Plus size={20}/></button>
+            ) : (
+              <button onClick={() => setShowLogin(true)} className="p-2 opacity-30 hover:opacity-100"><Lock size={16}/></button>
+            )}
+          </div>
+        </div>
+      </nav>
+
+      <main className="relative z-10 pt-32 pb-20 px-4 md:px-8 max-w-7xl mx-auto">
+        
+        {/* 3. Hero Section - The "Fusion" Statement */}
+        <div className="mb-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-end">
+          <div className="lg:col-span-8">
+            <h1 className="text-5xl md:text-8xl font-black tracking-tighter leading-[0.9] mb-6 mix-blend-screen">
+              FRAGMENTED <br/>
+              <span className={`text-transparent bg-clip-text bg-gradient-to-r ${activeFilter === 'all' ? 'from-indigo-400 via-purple-400 to-pink-400' : CATEGORIES[activeFilter]?.gradient.replace('/20','')} transition-all duration-700`}>
+                REALITY.
+              </span>
+            </h1>
+            <p className="text-lg text-zinc-400 max-w-2xl leading-relaxed">
+              An archive of a scattered mind. Collecting dots from 
+              <span className="text-emerald-400 mx-1">code</span>, 
+              <span className="text-orange-400 mx-1">sweat</span>, 
+              <span className="text-rose-400 mx-1">sound</span>, and 
+              <span className="text-indigo-400 mx-1">silence</span>.
+            </p>
+          </div>
+          
+          {/* Interactive Categories Cloud */}
+          <div className="lg:col-span-4 flex flex-wrap gap-2 justify-start lg:justify-end content-end">
+            <button 
+              onClick={() => setActiveFilter('all')}
+              className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wider border rounded-full transition-all duration-300
+              ${activeFilter === 'all' ? 'bg-zinc-100 text-black border-zinc-100' : 'border-zinc-800 text-zinc-500 hover:border-zinc-600'}`}
+            >
+              All
+            </button>
+            {Object.values(CATEGORIES).map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setActiveFilter(cat.id)}
+                className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wider border rounded-full flex items-center gap-2 transition-all duration-300
+                ${activeFilter === cat.id 
+                  ? `${cat.bg} ${cat.color} ${cat.border} shadow-[0_0_15px_-5px_currentColor]` 
+                  : 'border-zinc-800 text-zinc-600 hover:border-zinc-600 hover:text-zinc-400'}`}
+              >
+                <cat.icon size={12} />
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Bento Grid Layout - The Creative Structure */}
+        {loading ? (
+          <div className="h-96 flex items-center justify-center text-zinc-600 animate-pulse uppercase tracking-widest text-xs">Loading Archive...</div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 auto-rows-[280px] gap-4">
+            {displayPosts.map((post, index) => {
+              const cat = CATEGORIES[post.category] || CATEGORIES.coder;
+              const Icon = cat.icon;
+              // Creating a varied grid pattern based on index
+              const isLarge = index === 0 || index === 5; 
+              const isTall = index === 2;
+              const gridClass = isLarge ? 'md:col-span-2' : isTall ? 'md:row-span-2' : '';
+
+              return (
+                <div 
+                  key={post.id}
+                  onClick={() => setSelectedPost(post)}
+                  className={`
+                    group relative rounded-3xl p-6 cursor-pointer overflow-hidden transition-all duration-500 hover:scale-[1.01] hover:-translate-y-1
+                    border border-white/5 bg-[#0f0f0f] hover:border-white/10
+                    ${gridClass}
+                  `}
+                >
+                  {/* Hover Gradient Bloom */}
+                  <div className={`absolute inset-0 bg-gradient-to-br ${cat.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-700`} />
+                  
+                  {/* Content Container */}
+                  <div className="relative h-full flex flex-col z-10">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className={`p-2 rounded-xl bg-black/50 backdrop-blur-md border border-white/5 ${cat.color}`}>
+                        <Icon size={20} />
+                      </div>
+                      <div className="text-[10px] text-zinc-600 font-mono border border-white/5 px-2 py-1 rounded-md bg-black/20">
+                        {post.category.toUpperCase()}
+                      </div>
+                    </div>
+                    
+                    <h3 className={`font-bold text-zinc-200 mb-2 leading-tight group-hover:text-white transition-colors ${isLarge ? 'text-3xl' : 'text-xl'}`}>
+                      {post.title}
+                    </h3>
+                    
+                    <p className="text-sm text-zinc-500 line-clamp-3 font-light leading-relaxed group-hover:text-zinc-400">
+                      {post.content}
+                    </p>
+
+                    <div className="mt-auto pt-6 flex justify-between items-end opacity-0 group-hover:opacity-100 transition-opacity duration-500 transform translate-y-2 group-hover:translate-y-0">
+                      <span className="text-[10px] text-zinc-500 uppercase tracking-widest">Read Entry</span>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center bg-white/10 ${cat.color}`}>
+                        <ArrowRight size={14} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* 5. Detail Overlay (Immersive View) */}
+      {selectedPost && (() => {
+        const cat = CATEGORIES[selectedPost.category] || CATEGORIES.coder;
+        const Icon = cat.icon;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8">
+            <div 
+              className="absolute inset-0 bg-black/90 backdrop-blur-xl animate-in fade-in duration-300" 
+              onClick={() => setSelectedPost(null)} 
+            />
+            <div className="relative w-full max-w-4xl max-h-full bg-[#080808] border border-white/10 rounded-[2rem] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
+              
+              {/* Header Art */}
+              <div className={`relative h-48 md:h-64 bg-gradient-to-br ${cat.gradient} flex items-end p-8`}>
+                 <button 
+                  onClick={() => setSelectedPost(null)}
+                  className="absolute top-6 right-6 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white transition-colors backdrop-blur-md"
+                >
+                  <X size={24} />
+                </button>
+                <div className="relative z-10 w-full">
+                   <div className="flex items-center gap-3 mb-4">
+                      <Icon className={`w-6 h-6 ${cat.color}`} />
+                      <span className={`text-xs font-bold uppercase tracking-widest ${cat.color}`}>{cat.label} PROTOCOL</span>
+                   </div>
+                   <h2 className="text-3xl md:text-5xl font-black text-white leading-tight">{selectedPost.title}</h2>
+                </div>
+                {/* Texture Overlay */}
+                <div className="absolute inset-0 opacity-30 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] mix-blend-overlay" />
+              </div>
+
+              {/* Content Body */}
+              <div className="p-8 md:p-12 overflow-y-auto custom-scrollbar bg-[#080808]">
+                <div className="flex flex-col md:flex-row gap-12">
+                   <div className="flex-1 prose prose-invert prose-lg max-w-none prose-p:text-zinc-400 prose-headings:text-zinc-100 prose-strong:text-zinc-200">
+                     {selectedPost.content.split('\n').map((para, i) => (
+                       <p key={i}>{para}</p>
+                     ))}
+                     <p className="italic text-zinc-600 text-sm mt-8 border-l-2 border-white/10 pl-4">
+                       This entry was recorded on {selectedPost.createdAt?.seconds ? new Date(selectedPost.createdAt.seconds * 1000).toLocaleDateString() : 'Unknown Date'} under the {cat.label} context.
+                     </p>
+                   </div>
+                   
+                   {/* Metadata Sidebar */}
+                   <div className="w-full md:w-64 space-y-6">
+                      <div className="p-6 rounded-2xl bg-white/5 border border-white/5">
+                        <div className="text-xs text-zinc-500 uppercase tracking-widest mb-2">Category</div>
+                        <div className={`text-lg font-medium flex items-center gap-2 ${cat.color}`}>
+                          <Icon size={18} /> {cat.label}
+                        </div>
+                      </div>
+                      
+                      {isAdmin && (
+                        <button 
+                          onClick={() => { handleDelete(selectedPost.id); setSelectedPost(null); }}
+                          className="w-full py-4 rounded-xl border border-red-500/20 text-red-500 hover:bg-red-500/10 flex items-center justify-center gap-2 transition-all"
+                        >
+                          <Trash2 size={18} /> Delete Entry
+                        </button>
+                      )}
+                   </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* --- Editors & Modals --- */}
+      {showLogin && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+           <div className="bg-zinc-900 border border-zinc-700 p-8 rounded-2xl w-full max-w-sm">
+             <div className="flex justify-between mb-4">
+               <h3 className="text-white font-bold">Admin Access</h3>
+               <button onClick={() => setShowLogin(false)}><X className="text-zinc-500"/></button>
+             </div>
+             <form onSubmit={handleLogin} className="space-y-4">
+               <input type="password" placeholder="Key (admin)" value={masterKeyInput} onChange={e=>setMasterKeyInput(e.target.value)} className="w-full bg-black p-3 rounded text-white border border-zinc-700 focus:border-white outline-none" autoFocus/>
+               <button type="submit" className="w-full bg-white text-black font-bold py-3 rounded">Unlock</button>
+             </form>
+           </div>
+        </div>
+      )}
+
+      {showEditor && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-xl p-4">
+          <div className="w-full max-w-2xl bg-[#0a0a0a] border border-zinc-800 rounded-3xl p-6 md:p-8 h-[80vh] flex flex-col">
+            <div className="flex justify-between items-center mb-6">
+              <div className="text-sm font-bold text-zinc-500 uppercase tracking-widest">New Entry</div>
+              <button onClick={() => setShowEditor(false)} className="text-zinc-500 hover:text-white"><X/></button>
+            </div>
+            
+            <div className="flex-1 space-y-6 overflow-y-auto">
+              <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+                {Object.values(CATEGORIES).map(cat => (
+                  <button key={cat.id} type="button" onClick={() => setNewPost({...newPost, category: cat.id})}
+                    className={`px-4 py-2 rounded-full text-xs font-bold border transition-all whitespace-nowrap
+                    ${newPost.category === cat.id ? `${cat.bg} ${cat.color} ${cat.border}` : 'border-zinc-800 text-zinc-500 hover:text-zinc-300'}`}>
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <input 
+                type="text" placeholder="Title" value={newPost.title} onChange={e=>setNewPost({...newPost, title: e.target.value})} 
+                className="w-full bg-transparent text-4xl font-bold text-white placeholder-zinc-800 outline-none" 
+              />
+              <textarea 
+                placeholder="Start writing..." value={newPost.content} onChange={e=>setNewPost({...newPost, content: e.target.value})} 
+                className="w-full h-64 bg-transparent text-lg text-zinc-400 placeholder-zinc-800 outline-none resize-none font-serif leading-relaxed" 
+              />
+            </div>
+            <div className="pt-6 border-t border-white/5 flex justify-end">
+              <button onClick={handleAddPost} className="px-8 py-3 bg-white text-black font-bold rounded-full hover:bg-zinc-200 flex items-center gap-2"><Save size={18}/> PUBLISH</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
